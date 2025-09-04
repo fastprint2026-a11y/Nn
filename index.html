@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>ZAIN.NET Crypto Futures – Fixed (Debuggable)</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#071024;--card:#0f1724;--muted:#9fb0c8;--text:#e6f2ff;--accent:#22c55e;--danger:#ff6b6b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,Segoe UI,Roboto,Helvetica,Arial}
+.wrap{max-width:1200px;margin:14px auto;padding:12px}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+h1{font-size:18px;margin:0}
+.controls{display:grid;grid-template-columns:repeat(12,1fr);gap:8px;width:100%}
+.c{grid-column:auto/span 3}
+@media(max-width:900px){.c{grid-column:auto/span 6}}
+@media(max-width:600px){.c{grid-column:auto/span 12}}
+input,select,button{width:100%;padding:8px;border-radius:8px;border:1px solid #21324a;background:#071822;color:var(--text)}
+button{cursor:pointer}
+button.primary{background:linear-gradient(180deg,#0b6b4f,#0a5a42);border:none;color:#e9fff1}
+.grid{display:grid;grid-template-columns:1fr 420px;gap:12px}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:12px;padding:12px;border:1px solid #122033}#chart{height:360px}
+.list{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:10px}@media(max-width:980px){.list{grid-template-columns:1fr}}
+.coin{padding:10px;border-radius:10px;border:1px solid #17283a;background:linear-gradient(180deg,#071422,#081826);display:flex;flex-direction:column;gap:8px;cursor:pointer}
+.pill{display:inline-block;padding:4px 8px;border-radius:999px;font-size:12px}
+.pill.long{background:#063;color:#bfffe0}
+.pill.short{background:#600;color:#ffdede}
+.pill.neutral{background:#30343a;color:#cbd5e1}
+.muted{color:var(--muted);font-size:13px}
+.small{font-size:12px;color:#9fb0c8}
+.kpi{display:flex;gap:8px;flex-wrap:wrap}
+.kpi .box{background:#071826;padding:8px;border-radius:8px;border:1px solid #123045}
+.history{max-height:240px;overflow:auto;font-size:13px;white-space:pre-wrap}
+.footer{margin-top:12px;color:var(--muted);font-size:13px;text-align:center}
+button.small{padding:6px 8px;font-size:13px}
+.warn{color:#ffcf66}
+.signal-desc{font-size:12px;color:#a0c0ff;margin-top:2px}
+.toggle-box{display:flex;gap:6px;flex-wrap:wrap;font-size:12px}
+.toggle-box label{display:flex;align-items:center;gap:4px}
+/* popup */
+#popup{position:fixed;top:20px;right:20px;background:#0b2636;color:#e6f2ff;padding:14px;border-radius:10px;display:none;z-index:9999;min-width:260px}
+#popup button{margin-top:8px;background:#22c55e;border:none;color:#071024;padding:6px 10px;border-radius:6px;cursor:pointer}
+#logConsole{font-family:monospace;white-space:pre-wrap;max-height:160px;overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>ZAIN.NET Crypto Futures – DEBUG FIX</h1>
+<div class="small muted">Futures scanner — debug friendly. Check console (F12) for detailed errors.</div>
+</header>
+
+<section class="card controls" style="margin-bottom:12px">
+<div class="c"><label>Timeframe<select id="tf"><option>1m</option><option>5m</option><option selected>1h</option><option>4h</option><option>1d</option></select></label></div>
+<div class="c"><label>Jumlah candle<input id="limit" type="number" min="50" max="1000" value="300"></label></div>
+<div class="c"><label>Top N USDT<input id="topN" type="number" min="5" max="100" value="20"></label></div>
+<div class="c"><label>Modal (USD)<input id="capital" type="number" value="1000"></label></div>
+<div class="c"><label>Risk (%)<input id="risk" type="number" step="0.1" value="1.0"></label></div>
+<div class="c"><label>Filter<select id="filter"><option value="all">Semua</option><option value="long">LONG</option><option value="short">SHORT</option></select></label></div>
+<div class="c"><label>Sort<select id="sort"><option value="volume">Volume</option><option value="change">%Change</option><option value="score">Score</option><option value="symbol">Symbol</option></select></label></div>
+<div class="c"><label>Search<input id="search" placeholder="BTC, ETH..." /></label></div>
+<div class="c" style="grid-column:span 12">
+  <div class="toggle-box">
+    <label><input type="checkbox" id="useEMA" checked>EMA</label>
+    <label><input type="checkbox" id="useRSI" checked>RSI</label>
+    <label><input type="checkbox" id="useMACD" checked>MACD</label>
+    <label><input type="checkbox" id="useBB" checked>BB</label>
+    <label><input type="checkbox" id="useFIB" checked>Fibonacci</label>
+  </div>
+</div>
+
+<div class="c"><button class="primary" id="startBtn">Start Scan</button></div>
+<div class="c"><button id="stopBtn">Stop</button></div>
+</section>
+
+<div class="grid">
+<div>
+<div class="card">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<div class="kpi" id="kpis"></div>
+<div><span class="small muted">Status: </span><span id="status" class="small">Idle</span></div>
+</div>
+<div id="list" class="list" style="margin-top:12px"></div>
+</div>
+
+<div class="card" style="margin-top:12px">
+<h3>History</h3>
+<div id="history" class="history muted"></div>
+</div>
+</div>
+
+<div>
+<div class="card">
+<h3>Chart</h3>
+<div id="chart"></div>
+<div id="chartInfo" class="small muted" style="margin-top:8px"></div>
+</div>
+<div class="card" style="margin-top:12px">
+<h3>Logs</h3>
+<div id="log" class="small muted" id="logConsole"></div>
+</div>
+</div>
+</div>
+
+<div class="footer">DYOR. This debug build logs errors to console and to log panel.</div>
+</div>
+
+<div id="popup"><div id="popupContent"></div><div style="display:flex;justify-content:flex-end"><button id="popupClose">Tutup</button></div></div>
+
+<script>
+// debug helper
+function debugLog(...args){ try{ const el=document.querySelector('#log'); el.innerText += args.join(' ') + '\n'; }catch(e){} console.log(...args); }
+
+document.addEventListener('DOMContentLoaded', ()=>{
+  // safe init variables
+  let chart, candlestickSeries, ema50Series, ema200Series;
+  let scanning=false, runInProgress=false, userInteracted=false;
+  const alarm = new Audio("https://actions.google.com/sounds/v1/alarms/beep_short.ogg");
+  alarm.preload = 'auto';
+  alarm.loop = true;
+  const activeSignals = new Set(); // signals already showed
+  const mutedSignals = new Set();  // closed by user - won't ring again
+
+  // chart init after DOM ready
+  function initChart(){
+    if(chart) return;
+    chart = LightweightCharts.createChart(document.getElementById('chart'), {
+      width: document.getElementById('chart').clientWidth,
+      height: 360,
+      layout: { background: { color: '#071024' }, textColor: '#e6f2ff' },
+      grid: { vertLines: { color: '#122033' }, horzLines: { color: '#122033' } }
+    });
+    candlestickSeries = chart.addCandlestickSeries();
+    window.addEventListener('resize', ()=>{
+      try{ chart.resize(document.getElementById('chart').clientWidth, 360); }catch(e){ debugLog('chart resize error', e); }
+    });
+  }
+
+  // request permission on explicit user action
+  document.getElementById('startBtn').addEventListener('click', async ()=>{
+    userInteracted = true;
+    if(Notification && Notification.permission !== 'granted') {
+      try { await Notification.requestPermission(); debugLog('Notification permission:', Notification.permission); } catch(e){ debugLog('Notification request failed', e); }
+    }
+    startScan();
+  });
+
+  document.getElementById('stopBtn').addEventListener('click', ()=>{ scanning = false; debugLog('Scan stopped by user'); document.getElementById('status').innerText = 'Stopped'; });
+
+  // helper: fetch with fallback proxy
+  async function fetchWithFallback(url){
+    try{
+      const r = await fetch(url);
+      if(!r.ok) throw new Error('fetch failed status '+r.status);
+      return await r.json();
+    }catch(err){
+      debugLog('Direct fetch failed, trying allorigins proxy for', url, err);
+      const proxy = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+      const r2 = await fetch(proxy);
+      if(!r2.ok) throw new Error('proxy failed status '+r2.status);
+      return await r2.json();
+    }
+  }
+
+  // indicators (safe older-index usage, avoid Array.at)
+  function EMA(data,p){ const out=[]; const k=2/(p+1); let prev=null; for(let i=0;i<data.length;i++){ prev = (prev===null) ? data[i] : (data[i]-prev)*k + prev; out.push(prev); } return out; }
+  function SMA(data,p){ const out=[]; let s=0; for(let i=0;i<data.length;i++){ s += data[i]; if(i>=p) s -= data[i-p]; out.push(i>=p-1 ? s/p : null); } return out; }
+  function RSI(closes,p=14){ const out = new Array(closes.length).fill(null); let g=0,l=0; for(let i=1;i<closes.length;i++){ const d = closes[i]-closes[i-1]; const gg = Math.max(d,0); const ll = Math.max(-d,0); if(i<=p){ g+=gg; l+=ll; if(i===p){ const rs = g / Math.max(l,1e-9); out[i] = 100 - 100/(1+rs); } } else { g = (g*(p-1)+gg)/p; l = (l*(p-1)+ll)/p; const rs = g / Math.max(l,1e-9); out[i] = 100 - 100/(1+rs); } } return out; }
+  function MACD(closes,f=12,s=26,sig=9){ const emaF = EMA(closes,f), emaS = EMA(closes,s); const macd = []; for(let i=0;i<closes.length;i++){ macd.push( (emaF[i]||0) - (emaS[i]||0) ); } const sigL = EMA(macd, sig); const hist = macd.map((v,i)=> v - (sigL[i]||0)); return {macd, sig: sigL, hist}; }
+  function BB(closes,p=20,mul=2){ const sma = SMA(closes,p); const out = []; for(let i=0;i<closes.length;i++){ if(i<p-1) { out.push(null); continue; } const slice = closes.slice(i-p+1,i+1); const mean = sma[i]; let sd = 0; for(const v of slice) sd += (v-mean)*(v-mean); sd = Math.sqrt(sd/p); out.push({upper: mean + mul*sd, lower: mean - mul*sd}); } return out; }
+  function ATR(klines,p=14){ const trs=[]; for(let i=1;i<klines.length;i++){ const h=+klines[i][2], l=+klines[i][3], cPrev=+klines[i-1][4]; trs.push(Math.max(h-l, Math.abs(h-cPrev), Math.abs(l-cPrev))); } const out=[]; for(let i=0;i<trs.length;i++){ if(i<p-1) out.push(null); else { const sum = trs.slice(i-p+1,i+1).reduce((a,b)=>a+b,0); out.push(sum/p); } } return out; }
+  function findFibLevels(closes, lookback=50){ const slice = closes.slice(Math.max(0, closes.length - lookback)); const min = Math.min(...slice); const max = Math.max(...slice); return [0.236,0.382,0.5,0.618,0.786].map(f => min + (max-min)*f); }
+  function higherTF(tf){ if(tf==='1m') return '5m'; if(tf==='5m') return '15m'; if(tf==='15m') return '1h'; if(tf==='1h') return '4h'; if(tf==='4h') return '1d'; return '1d'; }
+  function chooseTP1(last, stopLoss, fibLevels){ const risk = Math.abs(last - stopLoss); const target = last + 2*risk; const arr = fibLevels.filter(f=>f>last).sort((a,b)=>a-b); for(const f of arr){ if(f >= target) return f; } return null; }
+
+  const popupEl = document.getElementById('popup');
+  const popupContent = document.getElementById('popupContent');
+  document.getElementById('popupClose').addEventListener('click', ()=>{
+    popupEl.style.display = 'none';
+    try{ alarm.pause(); alarm.currentTime = 0; }catch(e){}
+  });
+
+  async function startScan(){
+    if(scanning) { debugLog('Scan already running'); return; }
+    scanning = true;
+    initChart();
+    const tf = document.getElementById('tf').value;
+    const limit = +document.getElementById('limit').value;
+    const topN = +document.getElementById('topN').value;
+    const capital = +document.getElementById('capital').value;
+    const riskPct = +document.getElementById('risk').value;
+    debugLog('startScan', {tf, limit, topN, capital, riskPct});
+    try{
+      const tickers = await fetchWithFallback('https://fapi.binance.com/fapi/v1/ticker/24hr');
+      const sorted = tickers.sort((a,b)=> (+b.quoteVolume) - (+a.quoteVolume)).slice(0,topN);
+      const results = [];
+      for(const t of sorted){
+        const symbol = t.symbol;
+        try{
+          const klinesUrl = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${tf}&limit=${limit}`;
+          const klines = await fetchWithFallback(klinesUrl);
+          if(!Array.isArray(klines) || klines.length===0){ debugLog('No klines for', symbol); continue; }
+          const closes = klines.map(k=>+k[4]);
+          const ema50 = EMA(closes,50), ema200 = EMA(closes,200), rsi = RSI(closes), macd = MACD(closes), bb = BB(closes);
+          const last = closes[closes.length-1];
+          let long=false, short=false; const reasons=[];
+          const ema50_prev = ema50.length>1 ? ema50[ema50.length-2] : null;
+          const ema200_prev = ema200.length>1 ? ema200[ema200.length-2] : null;
+          const ema50_now = ema50[ema50.length-1], ema200_now = ema200[ema200.length-1];
+          if(ema50_prev && ema200_prev && ema50_prev < ema200_prev && ema50_now > ema200_now){ long=true; reasons.push('Golden Cross'); }
+          if(ema50_prev && ema200_prev && ema50_prev > ema200_prev && ema50_now < ema200_now){ short=true; reasons.push('Death Cross'); }
+          const rsi_now = rsi[rsi.length-1];
+          if(rsi_now !== null && rsi_now < 20){ long=true; reasons.push('RSI oversold'); }
+          if(rsi_now !== null && rsi_now > 80){ short=true; reasons.push('RSI overbought'); }
+          const macd_now = macd.macd[macd.macd.length-1], macd_sig_now = macd.sig[macd.sig.length-1];
+          if(macd_now !== undefined && macd_sig_now !== undefined){ if(macd_now > macd_sig_now) reasons.push('MACD bullish'); if(macd_now < macd_sig_now) reasons.push('MACD bearish'); }
+          const fibLevels = findFibLevels(closes, 50);
+          const atr = ATR(klines, 14);
+          const atr_now = atr[atr.length-1] || null;
+          const volumes = klines.map(k=>+k[5] || 0);
+          const volSma20 = SMA(volumes, 20);
+          const vol_avg = volSma20[volSma20.length-1] || 0;
+          const vol_now = volumes[volumes.length-1] || 0;
+          const vol_ok = vol_now >= Math.max(1, vol_avg*0.6);
+          if(!vol_ok){ reasons.push('Low volume'); }
+          const stopLoss = long ? last * 0.98 : (short ? last * 1.02 : last * 0.98);
+          const tp1_candidate = chooseTP1(last, stopLoss, fibLevels);
+          let tp1 = tp1_candidate;
+          if(!tp1){ reasons.push('No TP1 (resistance not reach 1:2)'); }
+          let tp2 = null, tp3 = null;
+          if(tp1){
+            if(atr_now){
+              const rr = Math.abs(last - stopLoss);
+              tp2 = last + Math.max((rr*2), (atr_now*2));
+              tp3 = last + Math.max((rr*4), (atr_now*4));
+            } else {
+              tp2 = tp1 + (tp1 - last);
+              tp3 = tp2 + (tp2 - last);
+            }
+          }
+          const posRiskUsd = (capital * (riskPct/100));
+          const posSize = Math.abs(posRiskUsd / (last - stopLoss || 1));
+          const result = { symbol, last, long, short, reasons, fibLevels, stopLoss, tp1, tp2, tp3, posSize, klines };
+          results.push(result);
+          const shouldAlert = (long || short) && vol_ok && !mutedSignals.has(symbol) && !activeSignals.has(symbol);
+          if(shouldAlert){
+            activeSignals.add(symbol);
+            try{ if(userInteracted) alarm.play().catch(e=>debugLog('alarm play blocked', e)); }catch(e){ debugLog('alarm play error', e); }
+            popupContent.innerText = `${symbol} ${long ? 'LONG' : 'SHORT'}\nPrice: ${last.toFixed(2)}\nReasons: ${result.reasons.join(', ')}\nTP1: ${result.tp1?result.tp1.toFixed(2):'—'}`;
+            popupEl.style.display = 'block';
+            debugLog('ALERT:', symbol, result.reasons);
+          }
+        }catch(errInner){ debugLog('Error processing', t.symbol, errInner); }
+        await new Promise(r=>setTimeout(r, 120));
+      }
+      renderResults(results);
+      try{ localStorage.setItem('zain_hist', JSON.stringify({time: new Date().toISOString(), results})); renderHistory(); } catch(e){ debugLog('history save failed', e); }
+    }catch(err){ debugLog('startScan error', err); alert('Scan error: ' + (err.message||err)); }
+    finally{ scanning = false; runInProgress = false; document.getElementById('status').innerText = 'Idle'; }
+  }
+
+  function renderResults(results){
+    const list = document.getElementById('list'); list.innerHTML = '';
+    for(const r of results){
+      const div = document.createElement('div'); div.className = 'coin';
+      const state = r.long ? 'LONG' : r.short ? 'SHORT' : 'NEUTRAL';
+      div.innerHTML = `<div><strong>${r.symbol}</strong> <span class="pill ${r.long?'long':r.short?'short':'neutral'}">${state}</span></div>
+        <div class="signal-desc">Price: ${r.last.toFixed(4)}</div>
+        <div class="small muted">SL: ${r.stopLoss? r.stopLoss.toFixed(4) : '-'} | TP1: ${r.tp1? r.tp1.toFixed(4) : '-'}</div>
+        <div class="small muted">TP2: ${r.tp2? r.tp2.toFixed(4): '-'} | TP3: ${r.tp3? r.tp3.toFixed(4): '-'}</div>
+        <div class="signal-desc">${r.reasons.join(', ')}</div>`;
+      div.onclick = ()=> loadChart(r);
+      list.appendChild(div);
+    }
+  }
+
+  function renderHistory(){ try{ const h = JSON.parse(localStorage.getItem('zain_hist')||'null'); if(!h){ document.getElementById('history').innerText = 'No history'; return; } document.getElementById('history').innerText = JSON.stringify(h, null, 2); }catch(e){ debugLog('renderHistory error', e); } }
+
+  function loadChart(r){ try{ initChart(); const seriesData = r.klines.map(k => ({ time: Math.floor(k[0]/1000), open:+k[1], high:+k[2], low:+k[3], close:+k[4] })); candlestickSeries.setData(seriesData); document.getElementById('chartInfo').innerText = `Chart for ${r.symbol}`; }catch(e){ debugLog('loadChart error', e); } }
+
+  renderHistory();
+  window.debugStartScan = startScan;
+  debugLog('Debug build loaded. Use Start Scan. Check console (F12) for errors.');
+}); // DOMContentLoaded
+</script>
+</body>
+</html>
